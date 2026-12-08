@@ -24,7 +24,7 @@ export default function Accounts({ open }: { open?: boolean }) {
   const [newPass, setNewPass] = useState('')
   const [edit, setEdit] = useState<AccountEdit | null>(null)
   const [logins, setLogins] = useState<Record<string, string>>({})
-  const [killing, setKilling] = useState(false)
+  const [killing, setKilling] = useState<false | 'arquivar' | 'excluir'>(false)
   const [heir, setHeir] = useState('')
   const [epitafio, setEpitafio] = useState('')
   const depts = deptList({ rows: useStore(s => s.rows) })
@@ -170,18 +170,20 @@ export default function Accounts({ open }: { open?: boolean }) {
           </div>
           <div className="row gap">
             <button className="btn primary" disabled={busy}>{busy ? 'Salvando…' : 'Salvar'}</button>
-            {adm && who !== meId && !killing && <button type="button" className="btn danger-ghost" onClick={() => setKilling(true)}>Excluir conta…</button>}
+            {adm && who !== meId && !killing && <button type="button" className="btn ghost" onClick={() => setKilling('arquivar')} title="Vira lápide no Arquivo Morto; saldo e itens viram espólio por 3 dias">🪦 Arquivar…</button>}
+            {adm && who !== meId && !killing && <button type="button" className="btn danger-ghost" onClick={() => setKilling('excluir')}>Excluir conta…</button>}
           </div>
           {killing && <div className="acc-kill">
-            <b>Excluir {profiles[who]?.name} de vez?</b>
-            <small>As mensagens e notas dela somem. As tarefas e projetos passam para:</small>
+            {killing === 'arquivar'
+              ? <><b>Arquivar {profiles[who]?.name}?</b><small>A conta sai e vira lápide no Arquivo Morto. Saldo e itens viram espólio por 3 dias. As tarefas e projetos passam para:</small></>
+              : <><b>Excluir {profiles[who]?.name} de vez?</b><small>As mensagens e notas dela somem. As tarefas e projetos passam para:</small></>}
             <select value={heir} onChange={e => setHeir(e.target.value)}>
               {people.filter(p => p.id !== who).map(p => <option key={p.id} value={p.id}>{p.name}{p.id === meId ? ' (eu)' : ''}</option>)}
             </select>
-            <label>Epitáfio (vai na lápide)<input value={epitafio} maxLength={120} onChange={e => setEpitafio(e.target.value)} placeholder="Nunca deixou o café acabar." /></label>
+            {killing === 'arquivar' && <label>Epitáfio (vai na lápide)<input value={epitafio} maxLength={120} onChange={e => setEpitafio(e.target.value)} placeholder="Nunca deixou o café acabar." /></label>}
             <div className="row gap">
-              <button type="button" className="btn primary" disabled={busy || !heir} onClick={retire} title="Vira lápide; saldo e itens viram espólio por 3 dias">{busy ? 'Aposentando…' : '🪦 Aposentar (Arquivo Morto)'}</button>
-              <button type="button" className="btn danger" disabled={busy || !heir} onClick={remove}>{busy ? 'Excluindo…' : 'Excluir de vez'}</button>
+              {killing === 'arquivar' && <button type="button" className="btn primary" disabled={busy || !heir} onClick={retire} title="Vira lápide; saldo e itens viram espólio por 3 dias">{busy ? 'Arquivando…' : '🪦 Arquivar'}</button>}
+              {killing === 'excluir' && <button type="button" className="btn danger" disabled={busy || !heir} onClick={remove}>{busy ? 'Excluindo…' : 'Excluir de vez'}</button>}
               <button type="button" className="btn ghost" onClick={() => setKilling(false)}>Cancelar</button>
             </div>
           </div>}
