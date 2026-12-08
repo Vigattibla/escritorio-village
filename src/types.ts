@@ -27,8 +27,26 @@ export interface Avatar {
 }
 
 /** cafezinhos: extrato só da própria pessoa; itens comprados = linhas 'compra' */
-export interface CoffeeLine { amount: number; reason: 'dia' | 'boasvindas' | 'fase' | 'meta' | 'compra' | 'aposta' | 'premio' | 'bilhete' | 'bolao' | 'troca' | 'bingo' | 'poder' | 'coringa' | 'mesada' | 'casa' | 'torneio' | 'presente' | 'desafio'; ref: string; created_at: string }
+export interface CoffeeLine { amount: number; reason: 'dia' | 'boasvindas' | 'fase' | 'meta' | 'compra' | 'aposta' | 'premio' | 'bilhete' | 'bolao' | 'troca' | 'bingo' | 'poder' | 'coringa' | 'mesada' | 'casa' | 'torneio' | 'presente' | 'desafio' | 'espolio'; ref: string; created_at: string }
 export interface Wallet { balance: number; owned: string[]; log: CoffeeLine[]; latinhas: number }
+
+/** Arquivo Morto: lápide de quem saiu (foto do perfil no dia em que foi aposentado) */
+export interface Falecido {
+  id: string; antigo: string | null; nome: string; role: string; dept: string | null
+  avatar: Avatar | null; photo: string | null; entrou: string | null; saiu: string; epitafio: string
+  /** espólio aberto até aqui (null = lápide feita à mão, sem bens) */
+  espolio_fim: string | null; resolvido: boolean; manual: boolean
+}
+export interface Homenagem { id: string; falecido: string; user_id: string; tipo: 'vela' | 'flor' | 'livro'; texto: string; dia: string; created_at: string }
+export interface EspolioItem {
+  id: string; falecido: string; tipo: 'cafe' | 'item'; ref: string; valor: number; lances: number
+  vencedor: string | null; lance: number | null; assombrado: boolean | null; exumado_em: string | null
+  /** meu lance fechado (só eu vejo) */
+  meu: number | null
+}
+export interface ArquivoEstado { falecidos: Falecido[]; homenagens: Homenagem[]; itens: EspolioItem[]; cartorio: { falecido: string; user_id: string; aprovado: boolean; tentou_dia: string }[]; hoje: string }
+export interface Pergunta { texto: string; opcoes: string[]; certa?: number }
+export type ArquivoFn = 'estado' | 'aposentar' | 'lapide' | 'apagar' | 'homenagear' | 'perguntas' | 'responder' | 'lance' | 'exumar' | 'fechar'
 
 export interface Profile {
   id: string
@@ -421,6 +439,8 @@ export interface Backend {
   setCassino(id: string, on: boolean): Promise<void>
   /** sala de jogos: a partida nasce no servidor, que confere o tempo e o teto (a Memória é jogada lá) */
   jogos(fn: 'iniciar' | 'fim' | 'virar', args: Record<string, unknown>): Promise<JogoRes>
+  /** Arquivo Morto: estado, aposentar (adm), lápide (adm), homenagem, cartório, lance e exumação (regras no servidor) */
+  arquivo<T = unknown>(fn: ArquivoFn, args?: Record<string, unknown>): Promise<T>
   mesas(fn: MesaFn, pedido?: MesaPedido): Promise<MesaResposta>
   /** bolão: estado da semana (e sorteia a que fechou), compra de bilhete e troca de cafezinho por latinha */
   bolaoEstado(): Promise<Bolao>

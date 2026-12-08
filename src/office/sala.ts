@@ -19,8 +19,8 @@ export const PISOS: Record<Piso, { nome: string; draw: (c: C2D, x: number, y: nu
 }
 
 // ---------------- móveis ----------------
-export type Tema = 'Escritório' | 'Resort' | 'Casa de Campo' | 'Natal' | 'Gamer' | 'Café' | 'Jardim' | 'Cozinha' | 'Banheiro' | 'Cassino' | 'Bingo' | 'Andar'
-export const TEMAS: Tema[] = ['Escritório', 'Resort', 'Casa de Campo', 'Natal', 'Gamer', 'Café', 'Jardim', 'Cozinha', 'Banheiro', 'Cassino', 'Bingo']
+export type Tema = 'Escritório' | 'Resort' | 'Casa de Campo' | 'Natal' | 'Gamer' | 'Café' | 'Jardim' | 'Cozinha' | 'Banheiro' | 'Cassino' | 'Bingo' | 'Cemitério' | 'Andar'
+export const TEMAS: Tema[] = ['Escritório', 'Resort', 'Casa de Campo', 'Natal', 'Gamer', 'Café', 'Jardim', 'Cozinha', 'Banheiro', 'Cassino', 'Bingo', 'Cemitério']
 export type Kind = {
   nome: string; tema: Tema; w: number; h: number
   /** quantos tiles a arte sobe acima do pé */ up?: number
@@ -39,6 +39,8 @@ function rug(c: C2D, x: number, y: number, w: number, h: number, dk: string, bas
 const GLIFO: Record<string, string[]> = {
   C: ['111', '100', '100', '100', '111'], A: ['010', '101', '111', '101', '101'], S: ['111', '100', '111', '001', '111'],
   I: ['111', '010', '010', '010', '111'], B: ['110', '101', '110', '101', '110'], G: ['111', '100', '101', '101', '111'], N: ['1001', '1101', '1011', '1001', '1001'], O: ['111', '101', '101', '101', '111'],
+  R: ['110', '101', '110', '101', '101'], Q: ['111', '101', '101', '111', '001'], U: ['101', '101', '101', '101', '111'], V: ['101', '101', '101', '101', '010'],
+  M: ['10001', '11011', '10101', '10001', '10001'], T: ['111', '010', '010', '010', '010'],
 }
 /** totem de tela: crash (linha subindo) ou minas (grade abrindo) */
 function totem(c: C2D, x: number, y: number, t: number, modo: 'crash' | 'minas') {
@@ -536,6 +538,74 @@ export const KINDS: Record<string, Kind> = {
       r(c, OUT, x + 3, y + 9, 9, 3); r(c, SHADOW, x + 1, y + 15, 14, 1)
     },
   },
+  // ---- Cemitério (Arquivo Morto) ----
+  'letreiro-arquivo': {
+    nome: 'Portão do Arquivo Morto', tema: 'Cemitério', w: 5, h: 1, camada: 'parede', draw: (c, x, _y, t) => {
+      // arco de ferro com o nome; a letra pisca fraquinha, como lâmpada velha
+      box(c, '#1b1a22', x + 4, 5, 72, 21)
+      for (let i = 0; i < 9; i++) r(c, '#3a3846', x + 6 + i * 8, 6, 2, 3)
+      const luz = blink(t, 3100) || blink(t, 170, 0.3) ? '#cfe8d2' : '#7f9a86'
+      let gx = x + 12
+      for (const ch of 'ARQUIVO') { GLIFO[ch].forEach((row, j) => [...row].forEach((b, i) => { if (b === '1') r(c, luz, gx + i * 2, 10 + j * 2, 2, 2) })); gx += GLIFO[ch][0].length * 2 + 2 }
+      gx = x + 30
+      for (const ch of 'MORTO') { GLIFO[ch].forEach((row, j) => [...row].forEach((b, i) => { if (b === '1') r(c, '#9a7bd0', gx + i, 21 + j, 1, 1) })); gx += GLIFO[ch][0].length + 1 }
+    },
+  },
+  'lapide': {
+    nome: 'Lápide', tema: 'Cemitério', w: 1, h: 1, up: 1, draw: (c, x, y) => {
+      // pedra de topo redondo com moldura do retrato; o rosto e o nome entram por cima (Game)
+      r(c, SHADOW, x + 1, y + 13, 14, 2)
+      r(c, '#4e7a3e', x + 1, y + 11, 14, 3)
+      box(c, '#8c8f9c', x + 2, y - 8, 12, 20); r(c, '#8c8f9c', x + 4, y - 10, 8, 2); r(c, OUT, x + 4, y - 11, 8, 1); r(c, OUT, x + 3, y - 10, 1, 1); r(c, OUT, x + 12, y - 10, 1, 1)
+      r(c, '#a7aab6', x + 3, y - 7, 1, 17); r(c, '#a7aab6', x + 5, y - 9, 6, 1)
+      r(c, '#6c6f7c', x + 12, y - 7, 1, 18)
+      r(c, '#5b5e6a', x + 4, y - 6, 8, 8); r(c, '#3a3c46', x + 5, y - 5, 6, 6)
+      r(c, '#6c6f7c', x + 5, y + 4, 6, 1); r(c, '#6c6f7c', x + 5, y + 6, 6, 1); r(c, '#6c6f7c', x + 6, y + 8, 4, 1)
+      r(c, '#5a9e48', x + 1, y + 10, 1, 2); r(c, '#86c76e', x + 14, y + 9, 1, 3)
+    },
+  },
+  'arvore-seca': {
+    nome: 'Árvore seca', tema: 'Cemitério', w: 2, h: 1, up: 3, draw: (c, x, y, t) => {
+      const v = Math.round(Math.sin(t / 1300))
+      r(c, SHADOW, x + 4, y + 13, 24, 2)
+      box(c, '#4a3526', x + 13, y - 22, 6, 36); r(c, '#5e4430', x + 14, y - 20, 1, 32)
+      for (const [a, b, w, h] of [[6, -26, 8, 2], [4, -32, 2, 7], [19, -30, 9, 2], [26, -38, 2, 9], [9, -40, 2, 14], [17, -44, 2, 15], [21, -22, 6, 2]] as const) r(c, '#4a3526', x + a + (b < -34 ? v : 0), y + b, w, h)
+      // corvo no galho
+      r(c, '#17171c', x + 22 + v, y - 34, 4, 3); r(c, '#17171c', x + 25 + v, y - 36, 2, 2); r(c, '#FBC222', x + 27 + v, y - 35, 1, 1)
+    },
+  },
+  'livro-condolencias': {
+    nome: 'Livro de condolências', tema: 'Cemitério', w: 1, h: 1, up: 1, draw: (c, x, y, t) => {
+      r(c, SHADOW, x + 3, y + 13, 10, 2)
+      box(c, '#5a3a24', x + 6, y - 2, 4, 15); box(c, '#6e4529', x + 2, y - 8, 12, 6)
+      r(c, '#f1e6d2', x + 3, y - 10, 5, 4); r(c, '#fbfbf8', x + 8, y - 10, 5, 4); r(c, OUT, x + 8, y - 10, 1, 4)
+      for (let k = 0; k < 2; k++) { r(c, '#b9ad96', x + 4, y - 9 + k * 2, 3, 1); r(c, '#b9ad96', x + 9, y - 9 + k * 2, 3, 1) }
+      if (blink(t, 900)) r(c, '#26324F', x + 12, y - 12, 1, 3)
+    },
+  },
+  'balcao-cartorio': {
+    nome: 'Balcão do cartório', tema: 'Cemitério', w: 3, h: 1, up: 1, draw: (c, x, y, t) => {
+      const w = 3 * T
+      box(c, '#3d2b20', x + 1, y - 2, w - 2, 16); r(c, '#5e4430', x + 1, y - 2, w - 2, 3); r(c, SHADOW, x + 1, y + 14, w - 2, 1)
+      r(c, '#2a1d16', x + 4, y + 4, w - 8, 1)
+      // pilha de papel, carimbo que bate e a plaquinha
+      r(c, '#f1e6d2', x + 5, y - 6, 9, 4); r(c, '#fbfbf8', x + 6, y - 8, 8, 2)
+      const bate = Math.floor(t / 650) % 4 === 0
+      r(c, '#6e4529', x + 21, y - (bate ? 7 : 11), 3, 4); r(c, '#b8432e', x + 19, y - (bate ? 4 : 8), 7, 2)
+      if (bate) r(c, '#b8432e', x + 30, y - 6, 5, 2)
+      box(c, '#26324F', x + 33, y - 9, 12, 6); r(c, '#cfe8d2', x + 35, y - 7, 8, 1)
+    },
+  },
+  'cova-aberta': {
+    nome: 'Cova', tema: 'Cemitério', w: 1, h: 1, camada: 'chao', draw: (c, x, y) => {
+      r(c, '#4a3526', x + 2, y + 3, 12, 10); r(c, '#2a1d16', x + 3, y + 4, 10, 8); r(c, '#6e4c34', x + 2, y + 2, 12, 1)
+    },
+  },
+  'caminho-pedra': {
+    nome: 'Caminho de pedra', tema: 'Cemitério', w: 1, h: 1, camada: 'chao', passa: true, draw: (c, x, y) => {
+      for (const [a, b, w, h] of [[2, 2, 5, 4], [9, 3, 5, 4], [4, 9, 6, 4], [11, 10, 3, 3]] as const) { r(c, '#8c8f9c', x + a, y + b, w, h); r(c, '#a7aab6', x + a, y + b, w, 1) }
+    },
+  },
   // ---- Banheiro ----
   'cabine': {
     nome: 'Cabine do banheiro', tema: 'Banheiro', w: 2, h: 2, up: 1, draw: (c, x, y) => {
@@ -810,7 +880,7 @@ const ALTURA: Record<string, number> = {
   'guarda-sol': 26, coqueiro: 20, 'fogao-lenha': 24, lampiao: 24, 'arvore-natal': 31, 'boneco-neve': 14, fliperama: 15,
   espresso: 11, 'vitrine-doces': 8, geladeira: 19, fogao: 8, 'pia-cozinha': 7, 'micro-ondas': 7, pebolim: 8, 'caca-niquel': 16,
   'totem-crash': 16, 'totem-minas': 16, 'caixa-fichas': 14, 'globo-bingo': 22, 'banca-cartelas': 12, 'maquina-refri': 16, cabine: 13, 'pia-banheiro': 25, rede: 10, fonte: 10, 'cerca-viva': 7,
-  'mesa-planta': 7, 'bancada-ferramentas': 23, 'carrinho-rouparia': 8,
+  'mesa-planta': 7, 'bancada-ferramentas': 23, lapide: 11, 'arvore-seca': 44, 'livro-condolencias': 12, 'balcao-cartorio': 11, 'carrinho-rouparia': 8,
 }
 /** decoração de parede desce até y 26: móvel cuja arte passa disso fica na frente dela */
 const tapa = (o: Obj, w: Obj) => !kd(o).camada && o.y * T - (ALTURA[o.k] ?? 0) < 26 && o.x < w.x + kd(w).w && w.x < o.x + kd(o).w

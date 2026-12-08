@@ -1,0 +1,50 @@
+/* Arquivo Morto: cemitério de quem saiu */
+.jan.am { background: #1a1626; color: #e9e4f5; width: min(760px, 96vw); max-height: 92vh; display: flex; flex-direction: column; }
+.jan.am .jg-bar { color: #fff; padding: 10px 14px; border-bottom: 1px solid #2f2845; }
+.jan.am .jg-bar .btn.ghost { color: #fff; }
+.am-titulo { font: 700 18px "Pixelify Sans", Inter, sans-serif; margin: 0; letter-spacing: .5px; }
+.am-corpo { overflow: auto; padding: 14px 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+.am-sub { color: #b4aacd; font-size: 13px; margin: 0; }
+.am-vazio { color: #8d84a8; font-size: 13px; margin: 4px 0; }
+.am-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.am-card { display: flex; flex-direction: column; align-items: center; gap: 3px; background: linear-gradient(#5b5e6a, #45474f); color: #f3f1f8; border: 2px solid #26242e; border-radius: 40px 40px 6px 6px; padding: 14px 8px 10px; cursor: pointer; text-align: center; }
+.am-card:hover { filter: brightness(1.12); }
+.am-card small { color: #d6d3df; font-size: 11px; }
+.am-tag { font-size: 11px; background: #b8432e; color: #fff; border-radius: 99px; padding: 1px 8px; margin-top: 3px; }
+.am-tag.calmo { background: #4f3d78; }
+.am-retrato { image-rendering: pixelated; border-radius: 50%; background: #2b2738; }
+.am-pedra { display: flex; gap: 16px; align-items: center; background: linear-gradient(#6c6f7c, #4e505a); border-radius: 60px 60px 8px 8px; padding: 18px 22px; border: 2px solid #26242e; }
+.am-pedra h3 { margin: 0; font: 700 22px "Pixelify Sans", Inter, sans-serif; color: #fff; }
+.am-pedra p { margin: 3px 0 0; }
+.am-cargo { color: #e6e3ee; font-size: 14px; }
+.am-datas, .am-hoje { color: #d0ccdc; font-size: 12px; }
+.am-epitafio { font-style: italic; color: #fff8dc; font-size: 15px; margin-top: 8px !important; }
+.am-acoes, .am-adm { display: flex; gap: 8px; flex-wrap: wrap; }
+.am-adm { border-top: 1px dashed #3d3456; padding-top: 10px; }
+.am-msg { margin: 0; font-size: 13px; color: #9fe8a8; }
+.am-msg.ruim { color: #ff9b8a; }
+.am-espolio, .am-livro { background: #221c33; border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.am-espolio h4, .am-livro h4 { margin: 0; font-size: 14px; display: flex; gap: 8px; align-items: baseline; }
+.am-espolio h4 small { color: #FBC222; font-weight: 600; }
+.am-cartorio p, .am-ok { margin: 0 0 6px; font-size: 13px; color: #cfc6e6; }
+.am-itens { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.am-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #2b2440; border-radius: 8px; padding: 7px 10px; flex-wrap: wrap; }
+.am-bem small, .am-meu { color: #a99fc4; font-size: 12px; }
+.am-lance { display: flex; gap: 6px; }
+.am-lance input { width: 80px; }
+.am-cavar { background: #6e4c34; color: #fff; }
+.am-escreve { display: flex; gap: 6px; }
+.am-escreve input { flex: 1; }
+.am-recado { margin: 0; font-size: 13px; color: #ddd6ee; border-left: 3px solid #4f3d78; padding-left: 8px; }
+.am-recado small { color: #8d84a8; }
+.am-cart h3 { margin: 6px 0; font-size: 18px; }
+.am-opcoes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.am-carimbo { align-self: center; margin: 30px 0; font: 800 42px "Pixelify Sans", Inter, sans-serif; border: 5px solid; padding: 6px 22px; transform: rotate(-8deg); animation: am-bate .35s ease-out; }
+.am-carimbo.sim { color: #6fd38a; } .am-carimbo.nao { color: #ff6b57; }
+@keyframes am-bate { from { transform: rotate(-8deg) scale(2.4); opacity: 0; } to { transform: rotate(-8deg) scale(1); opacity: 1; } }
+.am-canvas { width: min(432px, 100%); aspect-ratio: 1; align-self: center; image-rendering: pixelated; border-radius: 8px; cursor: pointer; touch-action: manipulation; }
+.am-fim { text-align: center; display: flex; flex-direction: column; gap: 8px; align-items: center; }
+.am-fim p { margin: 0; }
+.jan.am .am-titulo { color: #fff; }
+.jan.am .btn.ghost { color: #e9e4f5; border-color: #4a4066; }
+.jan.am .btn.ghost.danger { color: #ff9b8a; }

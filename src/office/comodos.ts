@@ -4,9 +4,9 @@ import type { Dir } from '../types'
 import type { Prop } from './vida'
 
 /** o que cada sala do andar é: o setor, a sala do gerente, os cômodos de uso comum e a sala ainda vazia */
-export type Kind = 'dept' | 'gerente' | 'cassino' | 'reuniao' | 'cozinha' | 'jogos' | 'bingo' | 'banheiro' | 'vaga'
+export type Kind = 'dept' | 'gerente' | 'cassino' | 'reuniao' | 'cozinha' | 'jogos' | 'bingo' | 'banheiro' | 'cemiterio' | 'vaga'
 /** cômodo que é de todo mundo do andar (sempre aberto) */
-export const COMUM = new Set<Kind>(['cozinha', 'jogos', 'bingo', 'banheiro'])
+export const COMUM = new Set<Kind>(['cozinha', 'jogos', 'bingo', 'banheiro', 'cemiterio'])
 
 /** lugar onde o boneco fica fazendo alguma coisa quando a pessoa está fora do app (tile da sala) */
 export interface Spot {
@@ -37,6 +37,26 @@ function monta(piso: Piso, w: number, h: number, itens: [string, number, number,
     div: Array.from({ length: h }, () => Array<boolean>(w).fill(false)),
     objs,
   }
+}
+
+/** colunas e fileiras de lápides para n falecidos (sempre sobra uma cova vazia à espera) */
+function gradeLapides(n: number) {
+  const cols = Math.min(10, Math.max(4, Math.ceil(Math.sqrt((n + 1) * 1.6))))
+  return { cols, rows: Math.max(2, Math.ceil((n + 1) / cols)) }
+}
+/** Arquivo Morto: uma lápide por pessoa que saiu (obj.d = posição na lista do arquivo, por data de saída) */
+export function montaCemiterio(n = 0): Sala {
+  const { cols, rows } = gradeLapides(n), w = Math.max(18, 5 + cols * 3), h = Math.max(14, 8 + rows * 3)
+  const itens: [string, number, number, number?][] = [
+    ['letreiro-arquivo', 1, 0], ['relogio', w - 3, 0],
+    ['balcao-cartorio', w - 5, 2], ['livro-condolencias', 2, 2], ['lampiao', 5, 2],
+    ['arvore-seca', 1, h - 3], ['arvore-seca', w - 3, h - 3],
+  ]
+  for (let i = 0; i <= n; i++) {
+    const x = 3 + (i % cols) * 3, y = 5 + Math.floor(i / cols) * 3
+    itens.push(i < n ? ['lapide', x, y, i] : ['cova-aberta', x, y])
+  }
+  return monta('grama', w, h, itens)
 }
 
 const S = (x: number, y: number, dir: Dir, act: string, a: number, b: number, some?: boolean, extra?: Partial<Spot>): Spot => ({ x, y, dir, act, ms: [a * 1000, b * 1000], ...(some ? { some } : {}), ...extra })
@@ -125,6 +145,14 @@ export const COMODOS: Record<Exclude<Kind, 'dept' | 'vaga'>, Comodo> = {
     spots: [
       S(2, 4, 'up', 'Ocupado', 25, 70, true), S(4, 4, 'up', 'Ocupado', 25, 70, true), S(6, 4, 'up', 'Ocupado', 25, 70, true),
       S(8, 3, 'up', 'Lavando as mãos', 8, 20), S(10, 3, 'up', 'Arrumando o cabelo', 10, 25), S(11, 3, 'up', 'Lavando as mãos', 8, 20),
+    ],
+  },
+  cemiterio: {
+    nome: 'Arquivo Morto', cor: '#5b4a7a', top: true,
+    sala: () => montaCemiterio(0),
+    spots: [
+      S(3, 6, 'up', 'Visitando uma lápide', 20, 60), S(6, 6, 'up', 'Deixando uma flor', 15, 40, false, { icon: '🌼' }),
+      S(2, 3, 'up', 'Escrevendo no livro', 20, 50, false, { icon: '📖' }), S(9, 6, 'up', 'Acendendo uma vela', 10, 30, false, { icon: '🕯️' }),
     ],
   },
   jogos: {

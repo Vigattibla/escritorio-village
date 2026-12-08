@@ -1,7 +1,7 @@
 import type { MesaFn, MesaPedido, MesaResposta } from '../../supabase/functions/_shared/jogos/mesa.ts'
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js'
 import { slugUser, toEmail } from './login'
-import type { CoffeeLine, JogoRes, Wallet, RowTable, Rows, AccountEdit, AiContext, AiProposal, AiStage, Backend, Handlers, Message, Parceria, Poder, Pos, Profile, CassinoPainel, Torneio, Project, Requisicao, Snapshot, Task, TaskNote } from '../types'
+import type { ArquivoFn, CoffeeLine, JogoRes, Wallet, RowTable, Rows, AccountEdit, AiContext, AiProposal, AiStage, Backend, Handlers, Message, Parceria, Poder, Pos, Profile, CassinoPainel, Torneio, Project, Requisicao, Snapshot, Task, TaskNote } from '../types'
 import type { Bloqueio } from '../game/vigia'
 import { ROW_TABLES } from '../types'
 import type { Escolha, JogoCassino, Rodada } from '../cassino/regras'
@@ -316,6 +316,8 @@ export class SupabaseBackend implements Backend {
     if (error) throw pt(error)
     return data as JogoRes
   }
+
+  arquivo<T>(fn: ArquivoFn, args: Record<string, unknown> = {}) { return this.rpc<T>('am_' + fn, args) }
 
   private async rpc<T>(fn: string, args?: Record<string, unknown>) {
     const { data, error } = await this.sb.rpc(fn, args)

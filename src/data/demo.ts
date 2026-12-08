@@ -3,7 +3,7 @@ import type { MesaFn, MesaPedido, MesaRegistro, MesaResposta } from '../../supab
 import { toEmail, validUser } from './login'
 import { dayKey } from '../game/xp'
 import { deptOf, outranks, rankOf } from '../game/ranks'
-import type { CoffeeLine, Dept, JogoRes, Goal, Wallet, Group, RowTable, Rows, AccountEdit, AiContext, AiProposal, AiStage, Avatar, Backend, Handlers, Message, Pos, Profile, Project, Parceria, Poder, PoderTipo, Registro, Requisicao, Snapshot, Task, TaskNote, CassinoPainel, Torneio } from '../types'
+import type { ArquivoEstado, ArquivoFn, EspolioItem, Falecido, Homenagem, Pergunta, CoffeeLine, Dept, JogoRes, Goal, Wallet, Group, RowTable, Rows, AccountEdit, AiContext, AiProposal, AiStage, Avatar, Backend, Handlers, Message, Pos, Profile, Project, Parceria, Poder, PoderTipo, Registro, Requisicao, Snapshot, Task, TaskNote, CassinoPainel, Torneio } from '../types'
 import { ROW_TABLES } from '../types'
 import { counts, DAY, MAX_GOALS, payouts, WELCOME } from '../shop/economy'
 import { ITEM } from '../shop/catalog'
@@ -731,6 +731,144 @@ export class DemoBackend implements Backend {
       this.creditarDesafio(vencedor === 0 ? next.dono : next.convidado ?? '', next.jogo)
     }
     return { mesa: visaoMesa(next, user) }
+  }
+
+
+  // ---------- Arquivo Morto (espelho de 202612081000_arquivo_morto.sql) ----------
+  private am() {
+    return read<{ falecidos: Falecido[]; quiz: Record<string, Pergunta[]>; cartorio: ArquivoEstado['cartorio']; itens: Omit<EspolioItem, 'meu'>[]; lances: { item: string; user_id: string; valor: number; created_at: string }[]; homenagens: Homenagem[] }>(
+      'ev:am', { falecidos: [], quiz: {}, cartorio: [], itens: [], lances: [], homenagens: [] })
+  }
+  private amResolver(db = this.am()) {
+    for (const f of db.falecidos) {
+      if (f.resolvido || !f.espolio_fim || Date.parse(f.espolio_fim) > Date.now()) continue
+      for (const it of db.itens.filter(i => i.falecido === f.id)) {
+        const ls = db.lances.filter(l => l.item === it.id).sort((a, b) => b.valor - a.valor || a.created_at.localeCompare(b.created_at))
+        if (!ls.length) continue
+        it.vencedor = ls[0].user_id; it.lance = ls[0].valor
+        for (const l of ls.slice(1)) this.lanca(l.user_id, l.valor, 'espolio', 'd:' + it.id)
+      }
+      f.resolvido = true
+    }
+    write('ev:am', db)
+    return db
+  }
+  async arquivo<T>(fn: ArquivoFn, a: Record<string, unknown> = {}): Promise<T> {
+    const me = sessionStorage.getItem(K.session) ?? '', profs = read<Record<string, Profile>>(K.prof, {}), eu = profs[me]
+    if (!eu) throw new Error('Entre de novo.')
+    const hoje = localDay(new Date().toISOString()), db = this.amResolver(), adm = () => { if (!eu.is_admin) throw new Error('Só o adm faz isso.') }
+    const fal = (id: unknown) => { const f = db.falecidos.find(x => x.id === id); if (!f) throw new Error('Lápide não encontrada.'); return f }
+    const aberto = (f: Falecido) => { if (!f.espolio_fim || Date.parse(f.espolio_fim) <= Date.now()) throw new Error('O espólio já fechou.') }
+    const salva = () => write('ev:am', db)
+    const anuncia = (body: string) => this.sendMessage({ id: crypto.randomUUID(), channel: 'geral', sender_id: me, body, created_at: new Date().toISOString() } as Message)
+    switch (fn) {
+      case 'estado': {
+        const est: ArquivoEstado = {
+          falecidos: [...db.falecidos].sort((x, y) => x.saiu.localeCompare(y.saiu)),
+          homenagens: [...db.homenagens].sort((x, y) => y.created_at.localeCompare(x.created_at)).slice(0, 300),
+          itens: db.itens.map(i => ({ ...i, meu: db.lances.find(l => l.item === i.id && l.user_id === me)?.valor ?? null })),
+          cartorio: db.cartorio.filter(c => c.user_id === me), hoje,
+        }
+        return est as T
+      }
+      case 'aposentar': {
+        adm()
+        const p = profs[String(a.p_target)], quiz = a.p_quiz as Pergunta[]
+        if (!p) throw new Error('Conta não encontrada.')
+        if (!Array.isArray(quiz) || quiz.length < 2 || quiz.length > 6) throw new Error('O cartório precisa de 2 a 6 perguntas.')
+        if (quiz.some(q => !Array.isArray(q.opcoes) || q.opcoes.length < 2 || q.certa === undefined || q.certa < 0 || q.certa >= q.opcoes.length)) throw new Error('Pergunta do cartório mal formada.')
+        const id = crypto.randomUUID(), log = read<CoffeeLine[]>('ev:coffee:' + p.id, []), saldo = log.reduce((n, l) => n + l.amount, 0)
+        await this.deleteAccount(p.id, String(a.p_heir))
+        db.falecidos.push({ id, antigo: p.id, nome: (p.name || 'Sem nome').slice(0, 60), role: p.role, dept: p.dept ?? null, avatar: p.avatar, photo: p.photo, entrou: p.created_at,
+          saiu: new Date().toISOString(), epitafio: String(a.p_epitafio ?? '').slice(0, 120), espolio_fim: new Date(Date.now() + 3 * 86400_000).toISOString(), resolvido: false, manual: false })
+        db.quiz[id] = quiz
+        const base = { falecido: id, lances: 0, vencedor: null, lance: null, assombrado: null, exumado_em: null }
+        if (saldo > 0) db.itens.push({ id: crypto.randomUUID(), tipo: 'cafe', ref: 'cafe', valor: saldo, ...base })
+        for (const ref of new Set(log.filter(l => l.reason === 'compra').map(l => l.ref))) db.itens.push({ id: crypto.randomUUID(), tipo: 'item', ref, valor: ITEM[ref]?.price ?? 1, ...base })
+        localStorage.removeItem('ev:coffee:' + p.id)
+        salva()
+        await anuncia(`🪦 ${p.name} foi para o Arquivo Morto. O espólio fica aberto por 3 dias: passe no cartório.`)
+        return id as T
+      }
+      case 'lapide': {
+        adm()
+        const nome = String(a.p_nome ?? '').trim()
+        if (!nome) throw new Error('Falta o nome.')
+        const id = crypto.randomUUID()
+        db.falecidos.push({ id, antigo: null, nome: nome.slice(0, 60), role: String(a.p_role ?? '').slice(0, 40), dept: (a.p_dept as string) || null, avatar: (a.p_avatar as Falecido['avatar']) ?? null, photo: (a.p_photo as string) || null,
+          entrou: (a.p_entrou as string) || null, saiu: (a.p_saiu as string) || new Date().toISOString(), epitafio: String(a.p_epitafio ?? '').slice(0, 120), espolio_fim: null, resolvido: true, manual: true })
+        salva(); return id as T
+      }
+      case 'apagar': {
+        adm()
+        const f = fal(a.p_id)
+        if (!f.resolvido) for (const it of db.itens.filter(i => i.falecido === f.id)) for (const l of db.lances.filter(l => l.item === it.id)) this.lanca(l.user_id, l.valor, 'espolio', 'd:' + it.id)
+        const ids = new Set(db.itens.filter(i => i.falecido === f.id).map(i => i.id))
+        db.falecidos = db.falecidos.filter(x => x.id !== f.id); db.itens = db.itens.filter(i => !ids.has(i.id)); db.lances = db.lances.filter(l => !ids.has(l.item))
+        db.cartorio = db.cartorio.filter(c => c.falecido !== f.id); db.homenagens = db.homenagens.filter(h => h.falecido !== f.id); delete db.quiz[f.id]
+        salva(); return undefined as T
+      }
+      case 'fechar': {
+        adm()
+        const f = fal(a.p_id)
+        if (!f.resolvido && f.espolio_fim && Date.parse(f.espolio_fim) > Date.now()) f.espolio_fim = new Date().toISOString()
+        this.amResolver(db); return undefined as T
+      }
+      case 'homenagear': {
+        const f = fal(a.p_falecido), tipo = String(a.p_tipo) as Homenagem['tipo'], txt = String(a.p_texto ?? '').trim().slice(0, 280)
+        if (!['vela', 'flor', 'livro'].includes(tipo)) throw new Error('Homenagem inválida.')
+        if (tipo === 'livro' && txt.length < 2) throw new Error('Escreva alguma coisa no livro.')
+        if (db.homenagens.some(h => h.falecido === f.id && h.user_id === me && h.tipo === tipo && h.dia === hoje))
+          throw new Error(`Você já deixou ${tipo === 'vela' ? 'uma vela' : tipo === 'flor' ? 'uma flor' : 'um recado'} hoje. Volte amanhã.`)
+        db.homenagens.push({ id: crypto.randomUUID(), falecido: f.id, user_id: me, tipo, texto: tipo === 'livro' ? txt : '', dia: hoje, created_at: new Date().toISOString() })
+        salva(); return undefined as T
+      }
+      case 'perguntas': {
+        const f = fal(a.p_falecido); aberto(f)
+        const c = db.cartorio.find(x => x.falecido === f.id && x.user_id === me)
+        if (c?.aprovado) throw new Error('Você já foi deferido. Vá para a partilha.')
+        if (c?.tentou_dia === hoje) throw new Error('INDEFERIDO. O cartório só reabre amanhã.')
+        return (db.quiz[f.id] ?? []).map(q => ({ texto: q.texto, opcoes: q.opcoes })) as T
+      }
+      case 'responder': {
+        const f = fal(a.p_falecido); aberto(f)
+        const c = db.cartorio.find(x => x.falecido === f.id && x.user_id === me)
+        if (c?.aprovado) return { aprovado: true } as T
+        if (c?.tentou_dia === hoje) throw new Error('INDEFERIDO. O cartório só reabre amanhã.')
+        const quiz = db.quiz[f.id] ?? [], resp = a.p_resp as number[]
+        const certas = quiz.filter((q, i) => resp?.[i] === q.certa).length, ok = certas === quiz.length
+        db.cartorio = db.cartorio.filter(x => x !== c)
+        db.cartorio.push({ falecido: f.id, user_id: me, aprovado: ok, tentou_dia: hoje })
+        salva(); return { aprovado: ok, certas, total: quiz.length } as T
+      }
+      case 'lance': {
+        const it = db.itens.find(i => i.id === a.p_item)
+        if (!it) throw new Error('Esse bem não existe.')
+        const f = fal(it.falecido); aberto(f)
+        if (!db.cartorio.some(c => c.falecido === f.id && c.user_id === me && c.aprovado)) throw new Error('Passe no cartório primeiro.')
+        const v = Number(a.p_valor)
+        if (!Number.isInteger(v) || v < 1 || v > 9999) throw new Error('O lance vai de 1 a 9999 cafezinhos.')
+        if (db.lances.some(l => l.item === it.id && l.user_id === me)) throw new Error('Você já deu o seu lance nesse bem.')
+        const log = this.coffee()
+        if (it.tipo === 'item' && log.some(l => l.reason === 'compra' && l.ref === it.ref)) throw new Error('Você já tem esse item.')
+        const bal = log.reduce((n, l) => n + l.amount, 0)
+        if (bal < v) throw new Error(`Faltam ${v - bal} cafezinhos.`)
+        db.lances.push({ item: it.id, user_id: me, valor: v, created_at: new Date().toISOString() }); it.lances++
+        this.lanca(me, -v, 'espolio', 'l:' + it.id)
+        salva(); return undefined as T
+      }
+      case 'exumar': {
+        const it = db.itens.find(i => i.id === a.p_item)
+        if (!it || it.vencedor !== me) throw new Error('Esse bem não é seu.')
+        if (it.exumado_em) throw new Error('Esse bem já foi desenterrado.')
+        it.exumado_em = new Date().toISOString(); it.assombrado = !!a.p_assombrado
+        if (it.tipo === 'item') this.lanca(me, 0, 'compra', it.ref); else this.lanca(me, it.valor, 'espolio', 'x:' + it.id)
+        salva()
+        await anuncia(`⛏️ Desenterrou um bem de ${fal(it.falecido).nome}${it.assombrado ? '… e veio assombrado 👻' : '.'}`)
+        return undefined as T
+      }
+    }
+    throw new Error('Função desconhecida.')
   }
 
   async jogos(fn: 'iniciar' | 'fim' | 'virar', a: Record<string, unknown>): Promise<JogoRes> {

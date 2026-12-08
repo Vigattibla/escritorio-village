@@ -1,21 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
 import { gravar } from '../office/trilha'
-import { onPhotoLoad, SPRITE_H } from '../chibi/sprite'
+import { drawAvatar, onPhotoLoad, SPRITE_H } from '../chibi/sprite'
+import { horaSP } from '../office/clima'
 import { backend } from '../data'
 import { deptOf, isChief, managerOf } from '../game/ranks'
 import { PODERES, poderDe } from '../game/poderes'
-import { COMODOS, comodoOf, DESENTUPIDOR, type Kind, type Spot } from '../office/comodos'
+import { COMODOS, comodoOf, DESENTUPIDOR, montaCemiterio, type Kind, type Spot } from '../office/comodos'
 import { drawPapel, drawProp, pulo, type Prop } from '../office/vida'
 import { chegada, drawCurtain, drawDoor, drawExit, drawMat, HALL, inkOn } from '../office/andar'
 import { Emblema } from './Bandeira'
 import { addMark, boardMarks, takeErrands, type Errand } from '../office/errands'
 import { ACIMA, drawAnim, plateFill, PLATE_CV } from '../office/anim'
-import { ACOES, altDe, drawBoneco, drawEfeitoAcao, lugarNaAcao, montariaDe, type Acao } from '../office/bichos'
+import { ACOES, altDe, drawBoneco, drawEfeitoAcao, drawPet, lugarNaAcao, montariaDe, type Acao } from '../office/bichos'
 import { drawChair } from '../office/props'
 import { dimOf, drawFurniture, kd, modeloDe, parseSala, type Obj } from '../office/sala'
 import { tipoId } from '../setor/tipos'
-import { blocked, boardSpot, BOSS_DESK, deskAtTile, deskIds, deskOf, deskSidesOf, doorAtTile, doorSpot, drawBoardMarks, drawCarry, drawDesk, emptySala, FH, findPath, floorVersion, furniture, FW, getRooms, hallDecor, hasDesk, elevadorAt, elevadorSpot, jogoAt, salaJogos, bingoAt, roomOfKind, HY0, MAX_DESKS, painelAt, paineisOf, pathToSeat, regionOfPx, renderFloor, roomOfId, setFloor, setPassable, shelfSpot, T, wallObjs, type Room } from '../office/world'
-import { bubbles, owns, canDoor, canEnter, curtainsOpen, deptList, doorOpen, getState, goTo, knock, myDept, openSala, team, positions, roomOf, run, setCurtains, setDoor, setSalaGerente, setUi, useStore, type State } from '../store'
+import { blocked, boardSpot, BOSS_DESK, deskAtTile, deskIds, deskOf, deskSidesOf, doorAtTile, doorSpot, drawBoardMarks, drawCarry, drawDesk, emptySala, FH, findPath, floorVersion, furniture, FW, getRooms, hallDecor, hasDesk, elevadorAt, elevadorSpot, jogoAt, salaJogos, bingoAt, cemiterioAt, roomOfKind, HY0, MAX_DESKS, painelAt, paineisOf, pathToSeat, regionOfPx, renderFloor, roomOfId, setFloor, setPassable, shelfSpot, T, wallObjs, type Room } from '../office/world'
+import { bubbles, carregarArquivo, owns, canDoor, canEnter, curtainsOpen, deptList, doorOpen, getState, goTo, knock, myDept, openSala, team, positions, roomOf, run, setCurtains, setDoor, setSalaGerente, setUi, useStore, type State } from '../store'
 import type { Dir, Pos, Profile, Task } from '../types'
 import Icon from './Icon'
 import { addDia, CFG0, hoje, livres, mesDe, placar, ve } from '../game/vendas'
@@ -41,20 +42,21 @@ const deskIdx = (p: Profile, r: Room) => {
 }
 /** o andar é só do setor aberto: em cima a sala dele, cozinha e banheiro; embaixo a gerência opcional, jogos e bingo.
  *  Pra crescer: entra um cômodo novo de comodos.ts na lista. */
-const ANDAR = (gerente: boolean, cassino: boolean): Kind[] => ['dept', 'cozinha', 'banheiro', ...(cassino ? ['cassino' as const] : []), ...(gerente ? ['gerente' as const] : []), 'jogos', 'bingo']
+const ANDAR = (gerente: boolean, cassino: boolean): Kind[] => ['dept', 'cozinha', 'banheiro', 'cemiterio', ...(cassino ? ['cassino' as const] : []), ...(gerente ? ['gerente' as const] : []), 'jogos', 'bingo']
 let floorSeen: unknown[] = []
 /** dá pra passar pela porta: vaga nunca, cômodos sempre, sala do setor/gerente pela regra da porta */
 const enterable = (r: Room | undefined, s: State = getState()) => !!r && r.kind !== 'vaga' && (!r.dept || canEnter(r.dept, s))
 export function syncFloor() {
   const s = getState(), id = s.sala, d = s.rows.depts[id], ger = !!d?.sala_gerente, data = roomOf(s, id), mod = modeloDe(tipoId(d ?? { id, name: id }))
   const jg = roomOf(s, 'jogos-' + id), cassino = Object.values(s.profiles).some(p => p.cassino && deptOf(p) === id)
-  const seen = [id, !!d?.vendas, ger, data, mod, jg, cassino]
+  const mortos = s.arquivo?.falecidos.length ?? 0
+  const seen = [id, !!d?.vendas, ger, data, mod, jg, cassino, mortos]
   if (seen.length !== floorSeen.length || seen.some((v, i) => v !== floorSeen[i])) {
     floorSeen = seen
     const mine = parseSala(data?.data, !!d?.vendas, mod)
     // com sala própria, a mesa do gerente (e o tapete dela) sai da sala do setor
     const dept = ger ? { ...mine, objs: mine.objs.filter(o => o.d !== BOSS_DESK && o.k !== 'tapete-chefe') } : mine
-    const specs = ANDAR(ger, cassino).map(k => (k === 'dept' ? { kind: k, dept: id, sala: dept, baia: !!d?.vendas } : k === 'vaga' ? { kind: k, sala: emptySala(16) } : { kind: k, dept: k === 'gerente' ? id : null, sala: COMODOS[k].sala() }))
+    const specs = ANDAR(ger, cassino).map(k => (k === 'dept' ? { kind: k, dept: id, sala: dept, baia: !!d?.vendas } : k === 'vaga' ? { kind: k, sala: emptySala(16) } : { kind: k, dept: k === 'gerente' ? id : null, sala: k === 'cemiterio' ? montaCemiterio(mortos) : COMODOS[k].sala() }))
     const upper = specs.filter(r => r.kind === 'dept' || comodoOf(r.kind)?.top).reduce((sum, r) => sum + dimOf(r.sala).w, 0)
     const lower = specs.filter(r => r.kind !== 'dept' && r.kind !== 'jogos' && !comodoOf(r.kind)?.top).reduce((sum, r) => sum + dimOf(r.sala).w, 0)
     const games = specs.find(r => r.kind === 'jogos')
@@ -256,6 +258,14 @@ export default function Game({ cine = false, focus = null }: { cine?: boolean; f
         if (p) { path = p; jobs.delete(meId) }
         return setUi(jg.cassino ? { cassino: jg.cassino } : { jogo: jg.jogo ?? null })
       }
+      // Arquivo Morto: vai até a lápide e abre a homenagem (ou a lista, se clicou noutro móvel)
+      const cm = hiddenAt(w.x, w.y) ? null : cemiterioAt(tx, ty)
+      if (cm) {
+        const p = findPath(meS.x, meS.y, cm.tx, cm.ty)
+        if (p) { path = p; jobs.delete(meId) }
+        void carregarArquivo()
+        return setUi({ lapide: (cm.idx !== null && getState().arquivo?.falecidos[cm.idx]?.id) || '' })
+      }
       // salão de bingo: vai pra uma mesa e abre o bingo
       const bg = hiddenAt(w.x, w.y) ? null : bingoAt(tx, ty)
       if (bg) {
@@ -289,7 +299,7 @@ export default function Game({ cine = false, focus = null }: { cine?: boolean; f
       const id = avatarAt(w.x, w.y)
       const r = canvas.getBoundingClientRect()
       const tx = Math.floor(w.x / T), ty = Math.floor(w.y / T)
-      canvas.style.cursor = id || doorAtTile(tx, ty) >= 0 || elevadorAt(tx, ty) || (!hiddenAt(w.x, w.y) && (painelAt(tx, ty) || jogoAt(tx, ty) || bingoAt(tx, ty))) || (!hiddenAt(w.x, w.y) && deskAtTile(tx, ty)) ? 'pointer' : 'default'
+      canvas.style.cursor = id || doorAtTile(tx, ty) >= 0 || elevadorAt(tx, ty) || (!hiddenAt(w.x, w.y) && (painelAt(tx, ty) || jogoAt(tx, ty) || bingoAt(tx, ty) || cemiterioAt(tx, ty))) || (!hiddenAt(w.x, w.y) && deskAtTile(tx, ty)) ? 'pointer' : 'default'
       setHover(h => (id ? { id, sx: e.clientX - r.left, sy: e.clientY - r.top } : h ? null : h))
     }
     const onLeave = () => setHover(null)
@@ -572,6 +582,8 @@ export default function Game({ cine = false, focus = null }: { cine?: boolean; f
       ctx.drawImage(bg, 0, 0)
       const shift = (r: Room, o: Obj): Obj => ({ ...o, x: o.x + r.ox, y: o.y + r.oy })
       const hid = rooms.map(r => hidden(r, s))
+      const hSP = horaSP().h, noite = hSP >= 19 || hSP < 6, arq = s.arquivo
+      const assomb = new Set((arq?.itens ?? []).filter(i => i.assombrado && i.vencedor && i.exumado_em && Date.now() - Date.parse(i.exumado_em) < 7 * 864e5).map(i => i.vencedor!))
       for (const r of rooms) {
         const d = r.dept ? s.rows.depts[r.dept] : undefined, c = comodoOf(r.kind), cor = d?.color ?? c?.cor
         if (!hid[r.slot] && r.kind !== 'vaga') for (const o of wallObjs(r)) drawFurniture(ctx, shift(r, o), t)
@@ -581,6 +593,8 @@ export default function Game({ cine = false, focus = null }: { cine?: boolean; f
         if (d && !curtainsOpen(d.id, s)) drawCurtain(ctx, r.top, r.door, d.color, r.w, r.h)
         // banheiro: vidro sempre fosco
         if (r.kind === 'banheiro') drawCurtain(ctx, r.top, r.door, '#dcebf0', r.w, r.h)
+        // Arquivo Morto: grama no lusco-fusco, mais escura à noite
+        if (r.kind === 'cemiterio' && !hid[r.slot]) { ctx.fillStyle = noite ? 'rgba(24,18,52,.34)' : 'rgba(60,44,96,.16)'; ctx.fillRect(T, 2 * T, (r.w - 2) * T, (r.h - 3) * T) }
         const st = d ? (doorOpen(d.id, s) ? 'aberta' : 'fechada') : c ? 'aberta' : 'vazia'
         if (r.top) drawExit(ctx, r.door, r.h, st, cor, d?.flag); else drawDoor(ctx, r.door, st, cor ?? '#a3a8b3', d?.flag)
         if (cor) drawMat(ctx, r.door * T + 3, r.top ? r.h * T + 4 : -T + 4, cor)
@@ -608,6 +622,28 @@ export default function Game({ cine = false, focus = null }: { cine?: boolean; f
         for (const o0 of furniture(r)) {
           const o = shift(r, o0), k = kd(o)
           items.push({ key: k.passa ? o.y * T : (o.y + k.h) * T - 1, draw: () => drawFurniture(ctx, o, t) })
+        }
+      }
+      // lápides: retrato pequeno, vela/flor de hoje; fantasma passeando à noite
+      for (const r of rooms) {
+        if (r.kind !== 'cemiterio' || hid[r.slot] || !arq) continue
+        for (const o0 of r.sala.objs) {
+          const f = o0.k === 'lapide' && o0.d !== undefined ? arq.falecidos[o0.d] : undefined
+          if (!f) continue
+          const x = (r.ox + o0.x) * T, y = (r.oy + o0.y) * T, hoje = arq.homenagens.filter(h => h.falecido === f.id && h.dia === arq.hoje)
+          const vela = hoje.some(h => h.tipo === 'vela'), flor = hoje.some(h => h.tipo === 'flor')
+          items.push({ key: y + T - 0.5, draw: () => {
+            ctx.save(); ctx.beginPath(); ctx.rect(x + 5, y - 5, 6, 6); ctx.clip()
+            if (f.avatar) { ctx.translate(x + 4, y - 6.5); ctx.scale(0.5, 0.5); drawAvatar(ctx, f.avatar, f.photo, 0, 0, 'down', 0) }
+            else { ctx.fillStyle = '#9a9cab'; ctx.fillRect(x + 6, y - 4, 4, 4) }
+            ctx.restore()
+            if (vela) { ctx.fillStyle = '#f1e6d2'; ctx.fillRect(x + 2, y + 6, 2, 5); ctx.fillStyle = Math.floor(t / 180) % 2 ? '#FBC222' : '#ff8a3d'; ctx.fillRect(x + 2, y + 4, 2, 2) }
+            if (flor) { ctx.fillStyle = '#3f8a3a'; ctx.fillRect(x + 12, y + 7, 1, 4); ctx.fillStyle = '#e86aa6'; ctx.fillRect(x + 11, y + 5, 3, 2); ctx.fillStyle = '#FBC222'; ctx.fillRect(x + 12, y + 5, 1, 1) }
+          } })
+        }
+        if (noite) {
+          const gx = (r.ox + 2 + ((Math.sin(t / 5200) + 1) / 2) * (r.w - 5)) * T, gy = (r.oy + 4 + ((Math.sin(t / 3700) + 1) / 2) * (r.h - 7)) * T
+          items.push({ key: gy, draw: () => { ctx.globalAlpha = 0.55 + Math.sin(t / 600) * 0.2; drawPet(ctx, 'fantasma', gx, gy - Math.sin(t / 450) * 2, Math.cos(t / 5200) > 0 ? 'right' : 'left', t, true); ctx.globalAlpha = 1 } })
         }
       }
       for (const o of hallDecor()) items.push({ key: (o.y + kd(o).h) * T - 1, draw: () => drawFurniture(ctx, o, t) })
@@ -666,6 +702,8 @@ export default function Game({ cine = false, focus = null }: { cine?: boolean; f
             if (l && !l.frente) desenhaOutro()
             const alt = drawBoneco(ctx, p.avatar!, p.photo, o.x, o.y, o.dir, frameOf(o), t, o.moving, jump)
             if (l?.frente) desenhaOutro()
+            // quem foi pego na exumação anda assombrado por 7 dias
+            if (assomb.has(id)) { ctx.globalAlpha = 0.6; drawPet(ctx, 'fantasma', o.x + 11, o.y - 12 + Math.sin(t / 400) * 2, o.dir, t, true); ctx.globalAlpha = 1 }
             if (pr && l) drawEfeitoAcao(ctx, pr.a.k, o.x + l.dx / 2, o.y - SPRITE_H - alt - 4, t, pr.a.ate - ACOES[pr.a.k].ms)
             if (alt) ergue.set(id, { x: o.x, y: o.y - alt })
             if (wv?.prop) drawProp(ctx, wv.prop, o.x, o.y - jump, o.dir, t)
@@ -681,6 +719,16 @@ export default function Game({ cine = false, focus = null }: { cine?: boolean; f
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       const now = Date.now()
       // painel de quartos: livres hoje e nos próximos 4 dias, texto nítido em espaço de tela
+      // nome em cada lápide
+      if (z >= 2 && arq) for (const r of rooms) {
+        if (r.kind !== 'cemiterio' || hid[r.slot]) continue
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `700 ${Math.round(1.9 * z)}px Inter, sans-serif`
+        for (const o of r.sala.objs) {
+          const f = o.k === 'lapide' && o.d !== undefined ? arq.falecidos[o.d] : undefined
+          if (!f) continue
+          ctx.fillStyle = '#2a2c36'; ctx.fillText(f.nome.split(' ')[0].slice(0, 9), Math.round(((r.ox + o.x) * T + 8 - cam.x) * z), Math.round(((r.oy + o.y) * T + 5 - cam.y) * z))
+        }
+      }
       const qs = Object.values(s.rows.quartos).filter(q => q.ativo).sort((a, b) => a.pos - b.pos || a.nome.localeCompare(b.nome)).slice(0, 3)
       if (z >= 2) for (const r of rooms) {
         if (hid[r.slot]) continue

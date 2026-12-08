@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { makePassword, slugUser } from '../data/login'
 import { RANKS, outranks, rankOf } from '../game/ranks'
-import { accountLogins, createAccount, putRow, deleteAccount, deptList, deptName, hasCanais, run, saveDept, setCassino, setDept, setDeptLook, setDoor, setPassword, updateAccount, useStore } from '../store'
+import { accountLogins, aposentar, createAccount, novaLapide, putRow, deleteAccount, deptList, deptName, hasCanais, run, saveDept, setCassino, setDept, setDeptLook, setDoor, setPassword, updateAccount, useStore } from '../store'
 import { FlagPicker } from './Bandeira'
 import { SLOTS } from '../office/andar'
 import { deptOf } from '../game/ranks'
@@ -26,6 +26,7 @@ export default function Accounts({ open }: { open?: boolean }) {
   const [logins, setLogins] = useState<Record<string, string>>({})
   const [killing, setKilling] = useState(false)
   const [heir, setHeir] = useState('')
+  const [epitafio, setEpitafio] = useState('')
   const depts = deptList({ rows: useStore(s => s.rows) })
   const me = profiles[meId ?? '']
   const adm = !!me?.is_admin
@@ -84,6 +85,15 @@ export default function Accounts({ open }: { open?: boolean }) {
     run(deleteAccount(who, heir).then(() => {
       setMsg(`${name} foi excluído(a). As tarefas e projetos passaram para ${profiles[heir]?.name ?? 'o herdeiro'}.`)
       setWho(''); setEdit(null); setKilling(false)
+    }).finally(() => setBusy(false)))
+  }
+
+  const retire = () => {
+    const name = profiles[who]?.name ?? 'a conta'
+    setBusy(true)
+    run(aposentar(who, heir, epitafio.trim()).then(() => {
+      setMsg(`🪦 ${name} foi para o Arquivo Morto. O espólio fica aberto 3 dias; tarefas e projetos passaram para ${profiles[heir]?.name ?? 'o herdeiro'}.`)
+      setWho(''); setEdit(null); setKilling(false); setEpitafio('')
     }).finally(() => setBusy(false)))
   }
 
@@ -168,7 +178,9 @@ export default function Accounts({ open }: { open?: boolean }) {
             <select value={heir} onChange={e => setHeir(e.target.value)}>
               {people.filter(p => p.id !== who).map(p => <option key={p.id} value={p.id}>{p.name}{p.id === meId ? ' (eu)' : ''}</option>)}
             </select>
+            <label>Epitáfio (vai na lápide)<input value={epitafio} maxLength={120} onChange={e => setEpitafio(e.target.value)} placeholder="Nunca deixou o café acabar." /></label>
             <div className="row gap">
+              <button type="button" className="btn primary" disabled={busy || !heir} onClick={retire} title="Vira lápide; saldo e itens viram espólio por 3 dias">{busy ? 'Aposentando…' : '🪦 Aposentar (Arquivo Morto)'}</button>
               <button type="button" className="btn danger" disabled={busy || !heir} onClick={remove}>{busy ? 'Excluindo…' : 'Excluir de vez'}</button>
               <button type="button" className="btn ghost" onClick={() => setKilling(false)}>Cancelar</button>
             </div>
@@ -176,6 +188,7 @@ export default function Accounts({ open }: { open?: boolean }) {
         </>}
       </form>
 
+      {adm && <NovaLapide onOk={m => setMsg(m)} />}
       {adm ? <Salas depts={depts} people={people} /> : <small className="muted">A conta nova já entra na sua sala. Excluir conta, dar adm ou mudar alguém de sala: fale com o adm.</small>}
 
       {msg && <p className="ok">{msg}</p>}
@@ -230,5 +243,35 @@ function Salas({ depts, people }: { depts: Dept[]; people: Profile[] }) {
       })}
       <small className="muted">Cada sala tem quadro, agenda, metas e chat próprios. Mude a pessoa de sala em "Editar conta".</small>
     </div>
+  )
+}
+
+/** lápide à mão: para quem já foi apagado antes do Arquivo Morto (sem espólio) */
+function NovaLapide({ onOk }: { onOk: (m: string) => void }) {
+  const [f, setF] = useState({ nome: '', role: '', dept: '', epitafio: '', entrou: '', saiu: '' }), [busy, setBusy] = useState(false)
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
+  const salvar = (e: React.FormEvent) => {
+    e.preventDefault(); setBusy(true)
+    run(novaLapide({ ...f, nome: f.nome.trim(), dept: f.dept.trim() || null, entrou: f.entrou || null, saiu: f.saiu || null })
+      .then(() => { onOk(`🪦 Lápide de ${f.nome} no Arquivo Morto.`); setF({ nome: '', role: '', dept: '', epitafio: '', entrou: '', saiu: '' }) })
+      .finally(() => setBusy(false)))
+  }
+  return (
+    <details className="acc-lapide">
+      <summary>🪦 Lápide para quem já saiu (sem espólio)</summary>
+      <form onSubmit={salvar}>
+        <div className="row gap">
+          <label className="grow">Nome<input required value={f.nome} onChange={set('nome')} maxLength={40} /></label>
+          <label className="grow">Cargo<input value={f.role} onChange={set('role')} maxLength={40} /></label>
+          <label className="grow">Setor<input value={f.dept} onChange={set('dept')} maxLength={40} /></label>
+        </div>
+        <div className="row gap">
+          <label className="grow">Entrou<input type="date" value={f.entrou} onChange={set('entrou')} /></label>
+          <label className="grow">Saiu<input type="date" value={f.saiu} onChange={set('saiu')} /></label>
+        </div>
+        <label>Epitáfio<input value={f.epitafio} onChange={set('epitafio')} maxLength={120} /></label>
+        <button className="btn primary" disabled={busy || !f.nome.trim()}>{busy ? 'Gravando…' : 'Erguer lápide'}</button>
+      </form>
+    </details>
   )
 }

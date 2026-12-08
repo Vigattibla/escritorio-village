@@ -345,6 +345,21 @@ export function bingoAt(gx: number, gy: number) {
   }
   return null
 }
+/** clique no Arquivo Morto: lápide (idx = posição em arquivo.falecidos) ou qualquer móvel (abre a lista) */
+export function cemiterioAt(gx: number, gy: number) {
+  for (const r of rooms) {
+    if (r.kind !== 'cemiterio') continue
+    for (const o of r.sala.objs) {
+      const d = kd(o)
+      if (!d || o.k === 'caminho-pedra') continue
+      const parede = d.camada === 'parede', y0 = parede ? 0 : o.y - (d.up ?? 0), y1 = parede ? 2 : o.y + d.h
+      if (gx < r.ox + o.x || gx >= r.ox + o.x + d.w || gy < r.oy + y0 || gy >= r.oy + y1) continue
+      const alvo = near(r.ox + o.x, r.oy + o.y + d.h)
+      return { tx: alvo?.tx ?? r.ox + o.x, ty: alvo?.ty ?? r.oy + o.y + d.h, idx: o.k === 'lapide' && typeof o.d === 'number' ? o.d : null }
+    }
+  }
+  return null
+}
 export function shelfSpot(r: Room) { const e = r.sala.objs.find(o => o.k === 'estante'); return e ? near(r.ox + e.x + 1, r.oy + e.y + 1) : null }
 
 /** fundo do andar inteiro (estático): salas, vidros, corredor, salas vazias em cinza */

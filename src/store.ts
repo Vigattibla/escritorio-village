@@ -8,7 +8,7 @@ import { MAX_DESKS } from './office/base'
 import { parseSala } from './office/sala'
 import { ITEM, type Slot } from './shop/catalog'
 import { REASON } from './shop/economy'
-import type { CalEvent, Equipe, ParModulo, Parceria, Poder, Requisicao, Snapshot, Group, RowTable, Rows, Stage, StageKind, Sticker, AccountEdit, AiContext, AiItem, AiProposal, AiStage, Attachment, Avatar, CoffeeLine, Gear, Message, Pos, Profile, Project, Review, Task, TaskNote, TaskStatus, Torneio, Wallet } from './types'
+import type { ArquivoEstado, Pergunta, CalEvent, Equipe, ParModulo, Parceria, Poder, Requisicao, Snapshot, Group, RowTable, Rows, Stage, StageKind, Sticker, AccountEdit, AiContext, AiItem, AiProposal, AiStage, Attachment, Avatar, CoffeeLine, Gear, Message, Pos, Profile, Project, Review, Task, TaskNote, TaskStatus, Torneio, Wallet } from './types'
 import { ROW_TABLES } from './types'
 import type { Backend } from './types'
 import type { JogoCassino, Rodada } from './cassino/regras'
@@ -75,6 +75,10 @@ export interface State {
   bolao: Bolao | null
   /** salão de bingo aberto */
   bingo: boolean
+  /** Arquivo Morto: '' = cemitério inteiro, id = lápide aberta */
+  lapide: string | null
+  /** lápides, homenagens e espólios (vem de arquivo('estado')) */
+  arquivo: ArquivoEstado | null
   /** janela “Abas do setor” */
   abasOpen: boolean
   /** Conectar IA (chaves da ponte de tarefas) */
@@ -116,7 +120,7 @@ function tarefaDaUrl(): string | null {
 const initial: State = {
   phase: 'loading', meId: null, accountName: '', error: '', profiles: {}, tasks: {}, messages: [], notes: [], projects: {}, rows: { events: {}, goals: {}, stickers: {}, flows: {}, stages: {}, groups: {}, rooms: {}, carpenters: {}, depts: {}, brand: {}, quartos: {}, vendas: {}, ajustes: {}, metas_venda: {}, vendas_cfg: {}, campanhas: {}, caderno: {}, jogos_pontos: {}, plano_meses: {}, plano_nucleos: {}, plano_acoes: {}, plano_resp: {}, equipes: {}, relatorios: {}, redes: {}, postagens: {}, requisicoes: {}, parcerias: {}, registros: {}, poderes: {} }, parc: { tasks: {}, events: {} }, online: new Set(),
   tab: 'mesa', viewing: null, channel: 'geral', reads: {}, requestTo: null, task: tarefaDaUrl(), editing: false, notices: [], pipOpen: false, view: viewDaUrl(), wallet: null, drawer: false,
-  project: '', projectEdit: null, aiOpen: false, chatOpen: false, lousa: false, jogo: null, cassino: false, bolao: null, bingo: false, abasOpen: false, conectar: false, armario: false, bingoDados: null, bloqueio: null, bellOpen: false, qApprove: false, flow: null, sheet: false, stickTo: null, sala: DEPT0, here: DEPT0,
+  project: '', projectEdit: null, aiOpen: false, chatOpen: false, lousa: false, jogo: null, cassino: false, bolao: null, bingo: false, lapide: null, arquivo: null, abasOpen: false, conectar: false, armario: false, bingoDados: null, bloqueio: null, bellOpen: false, qApprove: false, flow: null, sheet: false, stickTo: null, sala: DEPT0, here: DEPT0,
 }
 
 let state = initial
@@ -527,7 +531,8 @@ export async function enter(uid: string) {
   clearInterval(coffeeTimer)
   clearInterval(bingoTimer)
   void claim().then(() => checarBolao()).then(() => checarBingo()).then(() => checarPoderes())
-  coffeeTimer = window.setInterval(() => { void claim(); void checarPoderes() }, 10 * 60000)
+  void carregarArquivo()
+  coffeeTimer = window.setInterval(() => { void claim(); void checarPoderes(); void carregarArquivo() }, 10 * 60000)
   // bingo: devagar no fundo (placar da sala, aviso de prêmio); a janela aberta acelera
   bingoTimer = window.setInterval(() => { if (!state.bingo && document.visibilityState === 'visible') void checarBingo() }, 60000)
   checkReminders()
@@ -694,7 +699,7 @@ export async function signOut() {
   set({ ...initial, phase: 'auth' })
 }
 
-export function setUi(p: Partial<Pick<State, 'tab' | 'viewing' | 'channel' | 'requestTo' | 'editing' | 'pipOpen' | 'error' | 'task' | 'view' | 'drawer' | 'project' | 'projectEdit' | 'aiOpen' | 'chatOpen' | 'lousa' | 'jogo' | 'cassino' | 'bingo' | 'abasOpen' | 'conectar' | 'armario' | 'bellOpen' | 'qApprove' | 'flow' | 'sheet' | 'stickTo'>>) {
+export function setUi(p: Partial<Pick<State, 'tab' | 'viewing' | 'channel' | 'requestTo' | 'editing' | 'pipOpen' | 'error' | 'task' | 'view' | 'drawer' | 'project' | 'projectEdit' | 'aiOpen' | 'chatOpen' | 'lousa' | 'jogo' | 'cassino' | 'bingo' | 'lapide' | 'abasOpen' | 'conectar' | 'armario' | 'bellOpen' | 'qApprove' | 'flow' | 'sheet' | 'stickTo'>>) {
   // chat, avisos e aprovação não são mais páginas: viram painel flutuante, sino e filtro do quadro
   if (p.tab === 'chat') { const { tab: _, ...rest } = p; p = { ...rest, chatOpen: true } }
   else if (p.tab === 'avisos') { const { tab: _, ...rest } = p; p = { ...rest, bellOpen: true } }
@@ -1089,6 +1094,9 @@ export async function updateAccount(target: string, a: AccountEdit) {
 /** tarefas e projetos da pessoa passam para o herdeiro; mensagens e notas dela somem */
 export async function deleteAccount(target: string, heir: string) {
   await backend.deleteAccount(target, heir)
+  herdaLocal(target, heir)
+}
+function herdaLocal(target: string, heir: string) {
   const tasks = { ...state.tasks }
   for (const t of Object.values(tasks)) {
     if (t.owner_id !== target && t.created_by !== target && !t.collaborators.includes(target)) continue
@@ -1354,3 +1362,73 @@ export async function equip(slot: Slot, art: string | null) {
 }
 
 export const itemName = (id: string) => ITEM[id]?.name ?? id
+
+// ---------- Arquivo Morto (cemitério de quem saiu) ----------
+const arq = <T,>(fn: Parameters<Backend['arquivo']>[0], args?: Record<string, unknown>) => backend.arquivo<T>(fn, args)
+export async function carregarArquivo() {
+  if (!state.meId) return
+  try { set({ arquivo: await arq<ArquivoEstado>('estado') }) } catch { /* tenta de novo ao abrir */ }
+}
+async function arqFaz<T>(fn: Parameters<Backend['arquivo']>[0], args: Record<string, unknown>, carteira = false) {
+  const r = await arq<T>(fn, args)
+  await carregarArquivo()
+  if (carteira) await refreshWallet()
+  return r
+}
+export const homenagear = (falecido: string, tipo: 'vela' | 'flor' | 'livro', texto = '') => arqFaz<void>('homenagear', { p_falecido: falecido, p_tipo: tipo, p_texto: texto })
+export const cartorioPerguntas = (falecido: string) => arq<Pergunta[]>('perguntas', { p_falecido: falecido })
+export const cartorioResponder = (falecido: string, resp: number[]) => arqFaz<{ aprovado: boolean; certas?: number; total?: number }>('responder', { p_falecido: falecido, p_resp: resp })
+export const darLance = (item: string, valor: number) => arqFaz<void>('lance', { p_item: item, p_valor: valor }, true)
+export const exumar = (item: string, assombrado: boolean) => arqFaz<void>('exumar', { p_item: item, p_assombrado: assombrado }, true)
+export const apagarLapide = (id: string) => arqFaz<void>('apagar', { p_id: id }, true)
+export const fecharEspolio = (id: string) => arqFaz<void>('fechar', { p_id: id }, true)
+export const novaLapide = (l: { nome: string; role: string; dept: string | null; epitafio: string; entrou: string | null; saiu: string | null }) =>
+  arqFaz<string>('lapide', { p_nome: l.nome, p_role: l.role, p_dept: l.dept, p_avatar: null, p_photo: null, p_epitafio: l.epitafio, p_entrou: l.entrou, p_saiu: l.saiu })
+/** adm: em vez de apagar, manda a conta pro Arquivo Morto (saldo e itens viram espólio por 3 dias) */
+export async function aposentar(target: string, heir: string, epitafio: string) {
+  const quiz = gerarQuiz(target)
+  if (quiz.length < 2) throw new Error('Não há dados dessa pessoa para montar o cartório.')
+  const id = await arq<string>('aposentar', { p_target: target, p_heir: heir, p_epitafio: epitafio, p_quiz: quiz })
+  herdaLocal(target, heir)
+  await carregarArquivo()
+  return id
+}
+
+const embaralha = <T,>(a: T[]) => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]] } return b }
+/** pergunta com a certa + até 3 erradas distintas; null se não houver erradas */
+function pergunta(texto: string, certa: string, erradas: string[]): Pergunta | null {
+  const err = embaralha([...new Set(erradas.filter(e => e && e !== certa))]).slice(0, 3)
+  if (!certa || !err.length) return null
+  const opcoes = embaralha([certa, ...err])
+  return { texto, opcoes, certa: opcoes.indexOf(certa) }
+}
+/** cartório: perguntas sobre a pessoa, montadas com o que o adm enxerga antes de apagar a conta */
+export function gerarQuiz(uid: string): Pergunta[] {
+  const p = state.profiles[uid]
+  if (!p) return []
+  const outros = Object.values(state.profiles).filter(o => o.id !== uid && o.avatar)
+  const nome = p.name.split(' ')[0], tasks = Object.values(state.tasks)
+  const qs: (Pergunta | null)[] = []
+  qs.push(pergunta(`Qual era o cargo de ${nome}?`, p.role, outros.map(o => o.role)))
+  const sala = (id?: string) => state.rows.depts[deptOf({ dept: id })]?.name ?? ''
+  qs.push(pergunta(`Em que sala ${nome} trabalhava?`, sala(p.dept), Object.values(state.rows.depts).map(d => d.name)))
+  const feitas = tasks.filter(t => t.owner_id === uid && t.done_at).sort((a, b) => b.done_at!.localeCompare(a.done_at!))
+  if (feitas[0]) qs.push(pergunta(`Qual foi a última tarefa que ${nome} concluiu?`, feitas[0].title,
+    tasks.filter(t => t.owner_id !== uid && t.done_at && t.title !== feitas[0].title).map(t => t.title)))
+  const conta: Record<string, number> = {}
+  for (const t of tasks) {
+    const gente = [t.owner_id, ...t.collaborators]
+    if (gente.includes(uid)) for (const g of gente) if (g !== uid && state.profiles[g]) conta[g] = (conta[g] ?? 0) + 1
+  }
+  const parceiro = Object.entries(conta).sort((a, b) => b[1] - a[1])[0]?.[0]
+  if (parceiro) qs.push(pergunta(`Com quem ${nome} mais dividia tarefas?`, state.profiles[parceiro].name, outros.filter(o => !conta[o.id]).map(o => o.name)))
+  const gear = Object.entries(p.avatar?.gear ?? {}).map(([slot, art]) => `${slot}:${art}`).filter(id => ITEM[id])
+  if (gear.length) {
+    const tem = new Set(gear), g = embaralha(gear)[0]
+    qs.push(pergunta(`Qual destes itens ${nome} usava?`, ITEM[g].name, embaralha(Object.keys(ITEM).filter(id => !tem.has(id) && ITEM[id].price > 0)).slice(0, 8).map(id => ITEM[id].name)))
+  }
+  const mes = (d: Date) => d.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
+  const ent = new Date(p.created_at)
+  qs.push(pergunta(`Quando ${nome} chegou no escritório?`, mes(ent), [-3, -1, 2, 5].map(k => mes(new Date(ent.getFullYear(), ent.getMonth() + k, 1)))))
+  return embaralha(qs.filter((q): q is Pergunta => !!q)).slice(0, 5)
+}

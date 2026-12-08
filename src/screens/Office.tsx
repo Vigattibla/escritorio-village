@@ -30,6 +30,7 @@ import Vendas, { Lousa } from '../components/Vendas'
 import Jogos from '../components/Jogos'
 import Cassino from '../components/Cassino'
 import Bingo from '../components/Bingo'
+import { ArquivoMorto } from '../components/ArquivoMorto'
 import PoderesHud from '../components/Poderes'
 import Sorteios from '../components/Sorteios'
 import Armario from '../components/Armario'
@@ -308,6 +309,7 @@ export default function Office() {
       <WidgetAviso />
       {s.editing && <div className="overlay"><Creator /></div>}
       {s.bingo && <Bingo onClose={() => setUi({ bingo: false })} />}
+      {s.lapide !== null && <ArquivoMorto />}
       {s.abasOpen && <AbasSetor />}
       {s.armario && <Armario onClose={() => setUi({ armario: false })} />}
       {s.conectar && <Conectar onClose={() => setUi({ conectar: false })} />}
